@@ -607,6 +607,25 @@ def analyze_step07_validation(processed_dir: Path, task_meta: dict) -> dict:
     }
 
 
+
+STRATA_SK = {
+    "trivial": "Triviálne",
+    "simple": "Jednoduché",
+    "moderate": "Stredne náročné",
+    "complex": "Zložité",
+    "hard": "Ťažké",
+}
+
+DOMAINS_SK = {
+    "array_grid": "Polia a mriežky",
+    "binary": "Binárne operácie",
+    "list_string": "Zoznamy a reťazce",
+    "number_math": "Čísla a matematika",
+    "other": "Ostatné",
+    "sorting": "Triedenie",
+}
+
+
 def _plot_knapsack_value_count_ax(ax, limits, total_values, selected_counts):
     y_max = int(math.ceil(max(max(selected_counts, default=1), max(total_values, default=1)))) + 1
     ticks = list(range(0, y_max + 1))
@@ -619,7 +638,7 @@ def _plot_knapsack_value_count_ax(ax, limits, total_values, selected_counts):
         color="#C44E52",
         edgecolor="#C44E52",
         linewidth=1.0,
-        label="Selected Fragments Count",
+        label="Počet vybraných fragmentov",
         zorder=2,
     )
     ax.plot(
@@ -629,13 +648,13 @@ def _plot_knapsack_value_count_ax(ax, limits, total_values, selected_counts):
         color="#4C72B0",
         linewidth=2.2,
         markersize=6,
-        label="Total Knapsack Value",
+        label="Celková hodnota batoha",
         zorder=3,
     )
 
-    ax.set_title("Knapsack Optimization by Token Limit")
-    ax.set_xlabel("Token Limit (W)")
-    ax.set_ylabel("Sum of Selected Fragment Values", color="#4C72B0")
+    ax.set_title("Optimalizácia batoha podľa limitu tokenov")
+    ax.set_xlabel("Limit tokenov (W)")
+    ax.set_ylabel("Súčet hodnôt vybraných fragmentov", color="#4C72B0")
     ax.tick_params(axis="y", labelcolor="#4C72B0")
     ax.set_xticks(limits)
     ax.set_ylim(0, y_max)
@@ -644,7 +663,7 @@ def _plot_knapsack_value_count_ax(ax, limits, total_values, selected_counts):
     ax.legend(loc="upper left", fontsize=8.5, frameon=True)
 
     ax_twin = ax.twinx()
-    ax_twin.set_ylabel("Selected Fragments Count", color="#C44E52")
+    ax_twin.set_ylabel("Počet vybraných fragmentov", color="#C44E52")
     ax_twin.tick_params(axis="y", labelcolor="#C44E52")
     ax_twin.set_ylim(0, y_max)
     ax_twin.set_yticks(ticks)
@@ -699,7 +718,7 @@ def _plot_step06_metric_ax(ax, k_runs, models, metric_key: str, title: str, ylab
                 marker="s",
                 linewidth=2,
                 color=color,
-                label=f"{label_name} (Mega-Prompt)",
+                label=f"{label_name} (Zložené zadanie)",
             )
         if base_pts:
             ax.plot(
@@ -710,11 +729,11 @@ def _plot_step06_metric_ax(ax, k_runs, models, metric_key: str, title: str, ylab
                 linewidth=1.4,
                 alpha=0.75,
                 color=color,
-                label=f"{label_name} (Baseline)",
+                label=f"{label_name} (Základné zadanie)",
             )
 
     ax.set_title(title)
-    ax.set_xlabel("Token Limit (W)")
+    ax.set_xlabel("Limit tokenov (W)")
     ax.set_ylabel(ylabel)
     ax.set_xticks(limits_all)
     ax.set_ylim(0, 108)
@@ -738,16 +757,20 @@ def generate_plots(
     plt.rcParams.update({"font.size": 10, "figure.dpi": 150})
 
     # ---------------------------------------------------------
-    # 1. Dataset Stratification Verification Plot
+    # 1. Overenie stratifikácie dátovej sady (Obr. 4.3)
     # ---------------------------------------------------------
     ds_sum = ds_analysis.get("summary", {})
     if ds_sum.get("all", {}).get("count", 0) > 0:
         strata_order = ["trivial", "simple", "moderate", "complex", "hard"]
         domains_order = sorted(ds_sum["all"]["domains_pct"].keys())
-        splits = [("all", "Full MBJP"), ("train", "Train Split"), ("val", "Validation Split")]
+        splits = [
+            ("all", "Celá sada MBJP"),
+            ("train", "Trénovacia vzorka"),
+            ("val", "Validačná vzorka"),
+        ]
         colors = ["#4C72B0", "#DD8452", "#55A868"]
 
-        fig, axes = plt.subplots(1, 2, figsize=(13, 4.8))
+        fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.0))
         w = 0.25
 
         xs = range(len(strata_order))
@@ -755,10 +778,11 @@ def generate_plots(
             vals = [ds_sum.get(sk, {}).get("strata_pct", {}).get(st, 0.0) for st in strata_order]
             n_sub = ds_sum.get(sk, {}).get("count", 0)
             axes[0].bar([i + (idx_s - 1) * w for i in xs], vals, w, label=f"{slbl} (n={n_sub})", color=colors[idx_s])
-        axes[0].set_title("Dataset Stratification by Complexity (CCN Stratum)")
+        axes[0].set_title("Stratifikácia podľa zložitosti (vrstvy CCN)")
+        axes[0].set_xlabel("Úroveň náročnosti úlohy")
+        axes[0].set_ylabel("Podiel úloh (%)")
         axes[0].set_xticks(list(xs))
-        axes[0].set_xticklabels(strata_order)
-        axes[0].set_ylabel("Share of Tasks (%)")
+        axes[0].set_xticklabels([STRATA_SK.get(s, s) for s in strata_order], rotation=15)
         axes[0].legend()
         axes[0].grid(axis="y", linestyle="--", alpha=0.5)
 
@@ -767,10 +791,11 @@ def generate_plots(
             vals = [ds_sum.get(sk, {}).get("domains_pct", {}).get(dm, 0.0) for dm in domains_order]
             n_sub = ds_sum.get(sk, {}).get("count", 0)
             axes[1].bar([i + (idx_s - 1) * w for i in xd], vals, w, label=f"{slbl} (n={n_sub})", color=colors[idx_s])
-        axes[1].set_title("Dataset Stratification by Task Domain")
+        axes[1].set_title("Stratifikácia podľa aplikačnej domény")
+        axes[1].set_xlabel("Aplikačná doména úlohy")
+        axes[1].set_ylabel("Podiel úloh (%)")
         axes[1].set_xticks(list(xd))
-        axes[1].set_xticklabels(domains_order, rotation=20)
-        axes[1].set_ylabel("Share of Tasks (%)")
+        axes[1].set_xticklabels([DOMAINS_SK.get(d, d) for d in domains_order], rotation=20)
         axes[1].legend()
         axes[1].grid(axis="y", linestyle="--", alpha=0.5)
 
@@ -779,20 +804,38 @@ def generate_plots(
         plt.close(fig)
 
     # ---------------------------------------------------------
-    # 2. Model Screening Plot (Step 00)
+    # 2. Predbežné overenie modelov (Obr. 4.4) + doplnenie MiniMax baseline
     # ---------------------------------------------------------
-    if screening_models:
-        labels = [pretty_model_name(m["model_id"]) for m in screening_models]
-        comp_r = [m.get("compilation_rate", 0.0) * 100.0 for m in screening_models]
-        pass_r = [m.get("test_pass_rate", 0.0) * 100.0 for m in screening_models]
+    screen_with_minimax = list(screening_models)
+    existing_ids = {m.get("model_id") for m in screen_with_minimax}
+    if "minimax" not in existing_ids:
+        for run in knapsack_analysis.get("knapsack_runs", []):
+            mm = run.get("step06_by_model", {}).get("minimax", {}).get("baseline")
+            if mm and run.get("token_limit") == 700:
+                screen_with_minimax.append({
+                    "model_id": "minimax",
+                    "compilation_rate": mm.get("compilation_rate", 0.7),
+                    "test_pass_rate": mm.get("test_pass_rate", 0.6),
+                })
+                break
+        screen_with_minimax.sort(
+            key=lambda x: (x.get("test_pass_rate", 0.0), x.get("compilation_rate", 0.0)),
+            reverse=True,
+        )
+
+    if screen_with_minimax:
+        labels = [pretty_model_name(m["model_id"]) for m in screen_with_minimax]
+        comp_r = [m.get("compilation_rate", 0.0) * 100.0 for m in screen_with_minimax]
+        pass_r = [m.get("test_pass_rate", 0.0) * 100.0 for m in screen_with_minimax]
 
         x = range(len(labels))
         w = 0.35
-        fig, ax = plt.subplots(figsize=(9, 4.8))
-        r1 = ax.bar([i - w / 2 for i in x], comp_r, w, label="Compilation Rate (%)", color="#4C72B0")
-        r2 = ax.bar([i + w / 2 for i in x], pass_r, w, label="Test Pass Rate (%)", color="#55A868")
-        ax.set_title("Initial Model Screening on Train Split (Simple Baseline)")
-        ax.set_ylabel("Rate (%)")
+        fig, ax = plt.subplots(figsize=(9.8, 5.0))
+        r1 = ax.bar([i - w / 2 for i in x], comp_r, w, label="Úspešnosť kompilácie (%)", color="#4C72B0")
+        r2 = ax.bar([i + w / 2 for i in x], pass_r, w, label="Podiel úspešných testov (%)", color="#55A868")
+        ax.set_title("Predbežné overenie modelov na trénovacej vzorke (základné zadanie)")
+        ax.set_xlabel("Veľký jazykový model")
+        ax.set_ylabel("Úspešnosť (%)")
         ax.set_xticks(list(x))
         ax.set_xticklabels(labels, rotation=15)
         ax.set_ylim(0, 112)
@@ -800,14 +843,14 @@ def generate_plots(
         ax.grid(axis="y", linestyle="--", alpha=0.5)
         for rect in list(r1) + list(r2):
             h = rect.get_height()
-            ax.annotate(f"{h:.0f}%", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
+            ax.annotate(f"{h:.0f} %", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
                         textcoords="offset points", ha="center", va="bottom", fontsize=8.5)
         plt.tight_layout()
         plt.savefig(plots_dir / "fig_screening_models.png")
         plt.close(fig)
 
     # ---------------------------------------------------------
-    # 3. Fragment Evaluation Distributions (Stage 04: Pass Rate, MI, CCN, NLOC)
+    # 3. Rozdelenie metrík hodnotenia fragmentov (Obr. 4.6)
     # ---------------------------------------------------------
     ej_details = books_analysis.get("effective_java_details", {})
     pass_rates = ej_details.get("raw_pass_rates", [])
@@ -819,30 +862,30 @@ def generate_plots(
         fig, axes = plt.subplots(2, 2, figsize=(12, 8.5))
 
         axes[0, 0].hist(pass_rates, bins=11, range=(0, 1.0), color="#4C72B0", edgecolor="black", alpha=0.85)
-        axes[0, 0].set_title("Test Pass Rate Distribution (Effective Java)")
-        axes[0, 0].set_xlabel("Test Pass Rate")
-        axes[0, 0].set_ylabel("Number of Fragments")
+        axes[0, 0].set_title("Rozdelenie podielu úspešných testov (Effective Java)")
+        axes[0, 0].set_xlabel("Podiel úspešných testov")
+        axes[0, 0].set_ylabel("Počet fragmentov")
         axes[0, 0].grid(axis="y", linestyle="--", alpha=0.5)
 
         if mis:
             axes[0, 1].hist(mis, bins=15, color="#55A868", edgecolor="black", alpha=0.85)
-            axes[0, 1].set_title("Maintainability Index (MI) Distribution")
-            axes[0, 1].set_xlabel("Average MI")
-            axes[0, 1].set_ylabel("Number of Fragments")
+            axes[0, 1].set_title("Rozdelenie indexu udržateľnosti kódu (MI)")
+            axes[0, 1].set_xlabel("Priemerný index udržateľnosti (MI)")
+            axes[0, 1].set_ylabel("Počet fragmentov")
             axes[0, 1].grid(axis="y", linestyle="--", alpha=0.5)
 
         if ccns:
             axes[1, 0].hist(ccns, bins=15, color="#DD8452", edgecolor="black", alpha=0.85)
-            axes[1, 0].set_title("Cyclomatic Complexity (CCN) Distribution")
-            axes[1, 0].set_xlabel("Average CCN")
-            axes[1, 0].set_ylabel("Number of Fragments")
+            axes[1, 0].set_title("Rozdelenie cyklomatickej zložitosti (CCN)")
+            axes[1, 0].set_xlabel("Priemerná cyklomatická zložitosť (CCN)")
+            axes[1, 0].set_ylabel("Počet fragmentov")
             axes[1, 0].grid(axis="y", linestyle="--", alpha=0.5)
 
         if nlocs:
             axes[1, 1].hist(nlocs, bins=15, color="#8172B2", edgecolor="black", alpha=0.85)
-            axes[1, 1].set_title("Lines of Code (NLOC) Distribution")
-            axes[1, 1].set_xlabel("Average NLOC")
-            axes[1, 1].set_ylabel("Number of Fragments")
+            axes[1, 1].set_title("Rozdelenie počtu riadkov kódu (NLOC)")
+            axes[1, 1].set_xlabel("Priemerný počet riadkov kódu (NLOC)")
+            axes[1, 1].set_ylabel("Počet fragmentov")
             axes[1, 1].grid(axis="y", linestyle="--", alpha=0.5)
 
         plt.tight_layout()
@@ -850,7 +893,7 @@ def generate_plots(
         plt.close(fig)
 
     # ---------------------------------------------------------
-    # 4. Knapsack Scaling (Standalone Plots + Combined 1x3 Figure)
+    # 4. Škálovanie batoha (Obr. 4.7a, b, c)
     # ---------------------------------------------------------
     k_runs = [
         r for r in knapsack_analysis.get("knapsack_runs", [])
@@ -863,60 +906,56 @@ def generate_plots(
         selected_counts = [int(r["total_selected"]) for r in k_runs]
         total_values = [r["total_value"] for r in k_runs]
 
-        # Value & Integer Fragment Count
         fig, ax = plt.subplots(figsize=(7.2, 4.6))
         _plot_knapsack_value_count_ax(ax, limits, total_values, selected_counts)
         plt.tight_layout()
         plt.savefig(plots_dir / "fig_knapsack_value_count.png")
         plt.close(fig)
 
-        # Test Pass Rate across token limits (all models)
         if step06_models:
             fig, ax = plt.subplots(figsize=(7.2, 4.6))
             _plot_step06_metric_ax(
                 ax, k_runs, step06_models,
                 metric_key="test_pass_rate",
-                title="Train Split Test Pass Rate by Token Limit",
-                ylabel="Test Pass Rate (%)",
+                title="Podiel úspešných testov podľa limitu tokenov",
+                ylabel="Podiel úspešných testov (%)",
             )
             plt.tight_layout()
             plt.savefig(plots_dir / "fig_knapsack_test_pass_rate.png")
             plt.close(fig)
 
-            # Compilation Rate across token limits (all models)
             fig, ax = plt.subplots(figsize=(7.2, 4.6))
             _plot_step06_metric_ax(
                 ax, k_runs, step06_models,
                 metric_key="compilation_rate",
-                title="Train Split Compilation Rate by Token Limit",
-                ylabel="Compilation Rate (%)",
+                title="Úspešnosť kompilácie podľa limitu tokenov",
+                ylabel="Úspešnosť kompilácie (%)",
             )
             plt.tight_layout()
             plt.savefig(plots_dir / "fig_knapsack_compilation_rate.png")
             plt.close(fig)
 
-        
         fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.6))
         _plot_knapsack_value_count_ax(axes[0], limits, total_values, selected_counts)
         if step06_models:
             _plot_step06_metric_ax(
                 axes[1], k_runs, step06_models,
                 metric_key="test_pass_rate",
-                title="Train Test Pass Rate by Limit",
-                ylabel="Test Pass Rate (%)",
+                title="Podiel úspešných testov podľa limitu",
+                ylabel="Podiel úspešných testov (%)",
             )
             _plot_step06_metric_ax(
                 axes[2], k_runs, step06_models,
                 metric_key="compilation_rate",
-                title="Train Compilation Rate by Limit",
-                ylabel="Compilation Rate (%)",
+                title="Úspešnosť kompilácie podľa limitu",
+                ylabel="Úspešnosť kompilácie (%)",
             )
         plt.tight_layout()
         plt.savefig(plots_dir / "fig_knapsack_scaling.png")
         plt.close(fig)
 
     # ---------------------------------------------------------
-    # 5. Stage 03 Inference Time Violin Plot (minimax vs mimo_2_6)
+    # 5. Čas generovania bez filtrácie (prepisuje ho extra_stats.py!)
     # ---------------------------------------------------------
     if raw_times_by_model:
         ordered_models = sorted(raw_times_by_model.keys())
@@ -933,8 +972,9 @@ def generate_plots(
         parts["cmeans"].set_color("#C44E52")
         parts["cmedians"].set_color("black")
 
-        ax.set_title("Stage 03 LLM Inference Time Distribution by Model")
-        ax.set_ylabel("Inference Time (seconds)")
+        ax.set_title("Rozdelenie času generovania odpovedí podľa modelu")
+        ax.set_xlabel("Veľký jazykový model")
+        ax.set_ylabel("Čas generovania (sekundy)")
         ax.set_xticks(range(1, len(labels) + 1))
         ax.set_xticklabels(labels)
         ax.grid(axis="y", linestyle="--", alpha=0.5)
@@ -942,7 +982,7 @@ def generate_plots(
         for idx_m, vec in enumerate(data_vecs, 1):
             st = safe_stats(vec)
             ax.annotate(
-                f"median={st['median']:.2f}s\nmean={st['mean']:.2f}s",
+                f"medián={st['median']:.2f} s\npriemer={st['mean']:.2f} s",
                 xy=(idx_m, st["median"]),
                 xytext=(12, 8),
                 textcoords="offset points",
@@ -955,16 +995,15 @@ def generate_plots(
         plt.close(fig)
 
     # ---------------------------------------------------------
-    # 6. Step 07 Validation Plots (Per-Model + Cross-Model Comparison)
+    # 6. Validačné grafy (Obr. 4.8, 4.9, 4.10)
     # ---------------------------------------------------------
     per_model_val = val_analysis.get("per_model", {})
-    labels = ["Simple Baseline", "Best Single Paragraph", "Optimal Prompt (Knapsack)"]
+    labels = ["Základné zadanie", "Najlepší odstavec", "Optimálne zadanie (batoh)"]
     keys = ["simple_baseline", "best_single_paragraph", "best_optimal_prompt"]
 
     if per_model_val:
         val_entries = sorted(per_model_val.values(), key=lambda x: x.get("model_id", ""))
 
-        # Individual per-model overall & breakdown plots
         for idx_v, vdata in enumerate(val_entries):
             m_id = vdata.get("model_id", f"model_{idx_v}")
             m_pretty = pretty_model_name(m_id)
@@ -977,11 +1016,12 @@ def generate_plots(
             x = range(len(labels))
             width = 0.35
 
-            fig, ax = plt.subplots(figsize=(8, 5))
-            rects1 = ax.bar([i - width / 2 for i in x], comp_rates, width, label="Compilation Success (%)", color="#4C72B0")
-            rects2 = ax.bar([i + width / 2 for i in x], pass_rates_val, width, label="Test Pass Rate (%)", color="#55A868")
-            ax.set_ylabel("Success Rate (%)")
-            ax.set_title(f"{m_pretty}: Validation Comparison ({n_tasks} MBJP Tasks)")
+            fig, ax = plt.subplots(figsize=(8.2, 5))
+            rects1 = ax.bar([i - width / 2 for i in x], comp_rates, width, label="Úspešnosť kompilácie (%)", color="#4C72B0")
+            rects2 = ax.bar([i + width / 2 for i in x], pass_rates_val, width, label="Podiel úspešných testov (%)", color="#55A868")
+            ax.set_xlabel("Konfigurácia vstupného zadania")
+            ax.set_ylabel("Úspešnosť (%)")
+            ax.set_title(f"{m_pretty}: Validačné porovnanie ({n_tasks} úloh MBJP)")
             ax.set_xticks(list(x))
             ax.set_xticklabels(labels)
             ax.set_ylim(0, 112)
@@ -989,7 +1029,7 @@ def generate_plots(
             ax.grid(axis="y", linestyle="--", alpha=0.5)
             for rect in list(rects1) + list(rects2):
                 h = rect.get_height()
-                ax.annotate(f"{h:.1f}%", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
+                ax.annotate(f"{h:.1f} %", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
                             textcoords="offset points", ha="center", va="bottom", fontsize=9)
             plt.tight_layout()
             plt.savefig(plots_dir / f"fig_val_comparison_overall_{m_id}.png")
@@ -997,11 +1037,10 @@ def generate_plots(
                 plt.savefig(plots_dir / "fig_val_comparison_overall.png")
             plt.close(fig)
 
-            # Breakdown by CCN Stratum and Domain
             strata_order = [s for s in ["trivial", "simple", "moderate", "complex", "hard"] if s in vdata["stratum_breakdown"]]
             domains_order = sorted(vdata["domain_breakdown"].keys())
 
-            fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+            fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.2))
             colors = ["#8172B2", "#CCB974", "#55A868"]
 
             if strata_order:
@@ -1014,10 +1053,14 @@ def generate_plots(
                         for s in strata_order
                     ]
                     axes[0].bar([i + (idx_k - 1) * w for i in xs], vals, w, label=lbl, color=colors[idx_k])
-                axes[0].set_title(f"{m_pretty}: Pass Rate by Complexity (CCN)")
+                axes[0].set_title(f"{m_pretty}: Úspešnosť testov podľa zložitosti (CCN)")
+                axes[0].set_xlabel("Úroveň náročnosti úlohy")
+                axes[0].set_ylabel("Podiel úspešných testov (%)")
                 axes[0].set_xticks(list(xs))
-                axes[0].set_xticklabels([f"{s}\n(n={vdata['stratum_breakdown'][s]['simple_baseline']['total']})" for s in strata_order])
-                axes[0].set_ylabel("Test Pass Rate (%)")
+                axes[0].set_xticklabels(
+                    [f"{STRATA_SK.get(s, s)}\n(n={vdata['stratum_breakdown'][s]['simple_baseline']['total']})" for s in strata_order],
+                    rotation=12,
+                )
                 axes[0].set_ylim(0, 112)
                 axes[0].legend(fontsize=8.5)
                 axes[0].grid(axis="y", linestyle="--", alpha=0.5)
@@ -1032,13 +1075,14 @@ def generate_plots(
                         for d in domains_order
                     ]
                     axes[1].bar([i + (idx_k - 1) * w for i in xd], vals, w, label=lbl, color=colors[idx_k])
-                axes[1].set_title(f"{m_pretty}: Pass Rate by Domain")
+                axes[1].set_title(f"{m_pretty}: Úspešnosť testov podľa domény")
+                axes[1].set_xlabel("Aplikačná doména úlohy")
+                axes[1].set_ylabel("Podiel úspešných testov (%)")
                 axes[1].set_xticks(list(xd))
                 axes[1].set_xticklabels(
-                    [f"{d}\n(n={vdata['domain_breakdown'][d]['simple_baseline']['total']})" for d in domains_order],
-                    rotation=20,
+                    [f"{DOMAINS_SK.get(d, d)}\n(n={vdata['domain_breakdown'][d]['simple_baseline']['total']})" for d in domains_order],
+                    rotation=18,
                 )
-                axes[1].set_ylabel("Test Pass Rate (%)")
                 axes[1].set_ylim(0, 112)
                 axes[1].legend(fontsize=8.5)
                 axes[1].grid(axis="y", linestyle="--", alpha=0.5)
@@ -1049,17 +1093,16 @@ def generate_plots(
                 plt.savefig(plots_dir / "fig_val_comparison_breakdowns.png")
             plt.close(fig)
 
-        # Multi-model comparison plot (minimax vs mimo_2_6 side-by-side)
         if len(val_entries) >= 2:
-            fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.2))
+            fig, axes = plt.subplots(1, 2, figsize=(13.8, 5.2))
             model_colors = ["#4C72B0", "#55A868", "#DD8452", "#8172B2"]
             n_models = len(val_entries)
             w = 0.7 / n_models
             x = range(len(labels))
 
             for metric_idx, (m_key, m_title, m_ylabel) in enumerate([
-                ("test_pass_rate", "Validation Test Pass Rate: Model Comparison", "Test Pass Rate (%)"),
-                ("compilation_rate", "Validation Compilation Rate: Model Comparison", "Compilation Success (%)"),
+                ("test_pass_rate", "Validačný podiel úspešných testov: porovnanie modelov", "Podiel úspešných testov (%)"),
+                ("compilation_rate", "Validačná úspešnosť kompilácie: porovnanie modelov", "Úspešnosť kompilácie (%)"),
             ]):
                 ax = axes[metric_idx]
                 for idx_m, vdata in enumerate(val_entries):
@@ -1075,10 +1118,11 @@ def generate_plots(
                     )
                     for rect in rects:
                         h = rect.get_height()
-                        ax.annotate(f"{h:.1f}%", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
+                        ax.annotate(f"{h:.1f} %", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3),
                                     textcoords="offset points", ha="center", va="bottom", fontsize=8.5)
 
                 ax.set_title(m_title)
+                ax.set_xlabel("Konfigurácia vstupného zadania")
                 ax.set_ylabel(m_ylabel)
                 ax.set_xticks(list(x))
                 ax.set_xticklabels(labels)
@@ -1090,7 +1134,6 @@ def generate_plots(
             plt.savefig(plots_dir / "fig_models_comparison_val.png")
             plt.savefig(plots_dir / "fig_val_comparison_overall.png")
             plt.close(fig)
-
 
 def main():
     project_root = Path(__file__).parent.parent.parent.absolute()
